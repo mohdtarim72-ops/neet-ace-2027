@@ -1,5 +1,4 @@
-
-const CACHE_NAME = "neet-ace-2027-v2";
+const CACHE_NAME = "neet-ace-2027-v3";
 
 const FILES = [
   "./",
@@ -30,10 +29,36 @@ self.addEventListener("activate", event => {
 
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (new URL(event.request.url).origin !== self.location.origin) return;
+
+  if (event.request.mode === "navigate") {
+    event.respondWith(
+      fetch(event.request, {cache: "no-store"})
+        .then(response => {
+          const copy = response.clone();
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(event.request, copy));
+          return response;
+        })
+        .catch(async () => {
+          return await caches.match(event.request)
+            || await caches.match("./index.html")
+            || await caches.match("./");
+        })
+    );
+    return;
+  }
 
   event.respondWith(
-    caches.match(event.request).then(cached => {
-      return cached || fetch(event.request);
-    })
+    caches.match(event.request).then(cached =>
+      cached || fetch(event.request).then(response => {
+        if (response.ok) {
+          const copy = response.clone();
+          caches.open(CACHE_NAME)
+            .then(cache => cache.put(event.request, copy));
+        }
+        return response;
+      })
+    )
   );
 });
