@@ -85,7 +85,56 @@ function markTask(id){let t=state.tasks.find(x=>String(x.id)===String(id));if(!t
 function addDays(date,n){let d=new Date(date+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
 function markRev(id){let r=state.revisions.find(x=>String(x.id)===String(id));if(r)r.done=!r.done;save()}
 function customRevisions(){return customFixed.flatMap(c=>c.dates.map((date,i)=>({id:'fixed-'+c.chapter+'-'+date,chapter:c.chapter,date,cycle:'Custom '+(i+1),done:state.revisions.some(r=>r.chapter===c.chapter&&r.date===date&&r.done),fixed:true})))}
-function chapterCatalog(){let map={Biology:new Set(),Physics:new Set(),Chemistry:new Set()};state.tasks.forEach(x=>{if(map[x.subject]&&x.chapter&&x.chapter!=='Revision')map[x.subject].add(x.chapter.trim())});return Object.fromEntries(Object.entries(map).map(([k,v])=>[k,[...v].sort((a,b)=>a.localeCompare(b))]));}
+function chapterCatalog(){
+  let map={
+    Biology:new Set(),
+    Physics:new Set(),
+    Chemistry:new Set()
+  };
+
+  // Planner chapters
+  state.tasks.forEach(x=>{
+    if(map[x.subject] && x.chapter){
+      map[x.subject].add(x.chapter.trim());
+    }
+  });
+
+  // Revision ke fixed chapters
+  const fixed={
+    'Human Reproduction':'Biology',
+    'Reproductive Health':'Biology',
+    'Principles of Inheritance':'Biology',
+    'Electrostatics':'Physics',
+    'Solutions':'Chemistry'
+  };
+
+  Object.entries(fixed).forEach(([chapter,subject])=>{
+    map[subject].add(chapter);
+  });
+
+  // Revision tracker ke chapters
+  state.revisions.forEach(x=>{
+    if(!x.chapter)return;
+    let subject=x.subject || fixed[x.chapter];
+
+    if(!subject){
+      let task=state.tasks.find(
+        t=>t.chapter===x.chapter
+      );
+      if(task)subject=task.subject;
+    }
+
+    if(map[subject]){
+      map[subject].add(x.chapter.trim());
+    }
+  });
+
+  return Object.fromEntries(
+    Object.entries(map).map(([k,v])=>[
+      k,[...v].sort()
+    ])
+  );
+}
 function selectedChapters(){let out=[];document.querySelectorAll('.mockChapter:checked').forEach(el=>out.push({subject:el.dataset.subject,chapter:el.value}));return out;}
 function renderChapterPicker(){let mode=$('syllabusMode').value,catalog=chapterCatalog();if(mode==='full'){let total=Object.values(catalog).reduce((n,a)=>n+a.length,0);$('chapterPicker').innerHTML=`<div class="notice">Full syllabus selected: ${total} chapter entries across Biology, Physics and Chemistry. Add missing chapters in Planner if they are not listed here.</div>`;$('selectedCount').textContent=total+' chapters selected';return;}
 let html='';Object.entries(catalog).forEach(([subject,chapters])=>{html+=`<div class="task"><div class="row"><b>${subject}</b><button class="smallbtn" type="button" onclick="toggleSubjectChapters('${subject}')">Select all</button></div><div class="fieldgrid">${chapters.map(ch=>`<label style="display:flex;align-items:flex-start;gap:8px;font-weight:600;color:var(--ink);margin:8px 0"><input class="mockChapter" type="checkbox" data-subject="${subject}" value="${esc(ch)}" onchange="updateSelectedCount()" style="width:auto;margin:2px 0 0">${esc(ch)}</label>`).join('')}</div></div>`});$('chapterPicker').innerHTML=html||'<div class="empty">Planner mein abhi chapters nahi hain. Pehle Planner mein chapters add karo.</div>';updateSelectedCount();}
